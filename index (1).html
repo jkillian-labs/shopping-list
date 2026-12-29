@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en" data-look="simple">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shopping List">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Shopping List</title>
+<meta name="claude:search" content="A shopping list app. Add items under each store, check them off with a small animation, edit them, drag them between stores, and clear one store or everything. A switcher changes the style between simple, 1980s Olympics, cyberpunk, dreamwave and 1990s computer. Also known as a grocery list, to-buy list or errands checklist.">
+<style>
+  :root {
+    --bg: #eef3ee; --card: #ffffff; --ink: #18251d; --muted: #5c6b61;
+    --line: #d9e2da; --accent: #1f7a48; --on-accent: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111813; --card: #1b241e; --ink: #e8efe9; --muted: #9bab9f;
+      --line: #2f3b33; --accent: #63c48d; --on-accent: #0d1a12;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 17px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 520px; margin: 0 auto; padding: 20px 16px 110px; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  h1 { font-size: 26px; margin: 0; letter-spacing: -0.02em; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); padding: 0 16px; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .store { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px 14px; margin-bottom: 14px; }
+  .store-head { display: flex; align-items: center; gap: 8px; }
+  .store-name {
+    flex: 1; min-width: 0; min-height: 44px; border: 0; background: none; padding: 0 4px;
+    font-size: 20px; font-weight: 700; border-radius: 6px;
+  }
+  ::placeholder { color: var(--muted); opacity: 1; }
+  .store-name::placeholder { font-weight: 500; }
+  .icon { border: 0; background: none; color: var(--muted); width: 44px; padding: 0; flex: none; font-size: 22px; line-height: 1; }
+
+  .clear-store { flex: none; padding: 0 12px; font-size: 15px; }
+
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+  ul:not(:empty) { margin-top: 6px; }
+  li:last-child { border-bottom: 0; }
+  li label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 11px 4px; cursor: pointer; overflow-wrap: anywhere; }
+  li input[type=checkbox] {
+    appearance: none; -webkit-appearance: none; position: relative; width: 24px; height: 24px; margin: 0; flex: none;
+    border: 2px solid var(--muted); border-radius: 7px; cursor: pointer; transition: background .15s, border-color .15s;
+  }
+  li input[type=checkbox]::after { /* the tick */
+    content: ""; position: absolute; inset: 1px; background: var(--on-accent);
+    clip-path: polygon(8% 52%, 20% 40%, 40% 60%, 80% 18%, 92% 30%, 40% 84%);
+    transform: scale(0); transition: transform .15s;
+  }
+  li input[type=checkbox]:checked { background: var(--accent); border-color: var(--accent); }
+  li input[type=checkbox]:checked::after { transform: scale(1); }
+  .box { position: relative; flex: none; display: flex; }
+  .box i { /* three rings that ripple outward, one after another */
+    position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--accent); opacity: 0; pointer-events: none;
+  }
+  .just-checked input[type=checkbox] { animation: pop .35s ease-out; }
+  .just-checked .box i { animation: ripple .9s ease-out; }
+  .just-checked .box i:nth-of-type(2) { animation-delay: .2s; }
+  .just-checked .box i:nth-of-type(3) { animation-delay: .4s; }
+  @keyframes pop { 0% { transform: scale(.8); } 50% { transform: scale(1.25); } 100% { transform: scale(1); } }
+  @keyframes ripple { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(2.8); } }
+  li span { min-width: 0; }
+  li bdi { background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 0 2px; transition: background-size .35s ease-out, color .35s; }
+  li.done bdi { background-size: 100% 2px; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+
+  li .icon { width: 40px; }
+  li .icon svg { display: block; margin: auto; }
+
+  li { user-select: none; -webkit-user-select: none; }
+  .grip { flex: none; width: 30px; height: 44px; display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; }
+  .dragging { opacity: .35; }
+  .ghost { position: fixed; z-index: 5; pointer-events: none; background: var(--card); border: 1px solid var(--accent) !important; border-radius: 10px; box-shadow: 0 6px 18px rgb(0 0 0 / .2); }
+  .drop-line { height: 3px; border: 0; border-radius: 2px; background: var(--accent); }
+  .drop-target { border-color: var(--accent); }
+  .is-dragging, .is-dragging * { cursor: grabbing !important; }
+
+  li.edit { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 0; }
+  li.edit > input, li.edit select { min-height: 46px; min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 0 12px; }
+  li.edit select { flex: 1; }
+  li.edit label { padding: 0; cursor: default; }
+  .edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+  .add { display: flex; gap: 8px; margin-top: 6px; }
+  .add input { flex: 1; min-width: 0; min-height: 46px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 0 12px; }
+  .add button, .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  #add-store { width: 100%; border-style: dashed; background: none; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 18px; width: max-content; max-width: calc(100% - 32px); overflow-wrap: anywhere;
+    background: var(--ink); color: var(--bg); border-radius: 12px;
+  }
+  #toast[hidden] { display: none; }
+  #toast button { background: none; border: 0; font-weight: 700; text-decoration: underline; }
+  .suggest { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .suggest[hidden], #toast button[hidden] { display: none; }
+  .suggest button { max-width: 100%; min-height: 40px; padding: 0 14px; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-color: var(--accent); }
+  .share { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; margin-top: 10px; padding: 0 12px; font-size: 15px; }
+  #toast { min-height: 56px; padding-right: 18px; }
+
+  .armed { padding: 0 10px !important; white-space: pre; font-size: 13px !important; line-height: 1.2; background: var(--ink) !important; color: var(--bg) !important; font-weight: 700; }
+
+  /* ---------- looks ---------- */
+  .looks { display: flex; gap: 8px; align-items: center; margin-bottom: 18px; }
+  .looks select { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 0 12px; font-weight: 600; }
+  .looks button { width: 48px; padding: 0; font-size: 22px; line-height: 1; }
+  html:not([data-look=simple]) #add-store { background: var(--card); }
+  .edit-actions .primary { background: var(--accent); }
+
+  /* 1980s Olympics: white space, hard grid, track-lane stripes, red sun */
+  [data-look=olympics] { color-scheme: light; --bg: #efeeea; --card: #fafaf8; --ink: #2c2d2f; --muted: #62625f; --line: #d6d5cf; --accent: #b04a3d; --on-accent: #fff; }
+  [data-look=olympics] body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  [data-look=olympics] header { padding-bottom: 34px; background: linear-gradient(#b04a3d 0 6px, transparent 0 9px, #d2a556 0 15px, transparent 0 18px, #54778f 0 24px) left bottom / 100% 24px no-repeat; }
+  [data-look=olympics] h1 { font-size: 34px; letter-spacing: -.045em; }
+  [data-look=olympics] :is(button, .store, .add input, select, .edit > input, #toast) { border-radius: 0 !important; }
+  [data-look=olympics] .store { border: 0; border-top: 4px solid var(--ink); padding: 8px 16px 18px; }
+  [data-look=olympics] .store-name { font-size: 24px; letter-spacing: -.03em; }
+  [data-look=olympics] .add input { background: none; border: 0; border-bottom: 2px solid var(--ink); padding-left: 4px; }
+  [data-look=olympics] li input[type=checkbox] { border-radius: 50%; border-color: var(--ink); }
+  [data-look=olympics] li input[type=checkbox]:checked { border-color: var(--accent); }
+  [data-look=olympics] #add-store { border: 2px solid var(--ink); font-weight: 700; }
+
+  /* Cyberpunk */
+  [data-look=cyberpunk] { color-scheme: dark; --bg: #07060f; --card: #100e1f; --ink: #d8faff; --muted: #7fa3b5; --line: #2b3b57; --accent: #fcee0a; --on-accent: #07060f; }
+  [data-look=cyberpunk] body { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; font-size: 16px; }
+  [data-look=cyberpunk] h1 { text-transform: uppercase; font-size: 23px; color: #fcee0a; text-shadow: 2px 0 #ff2a6d, -2px 0 #00a5c4; }
+  [data-look=cyberpunk] :is(button, .add input, select, .edit > input, #toast) { border-radius: 0; }
+  [data-look=cyberpunk] .store { border-radius: 0; border: 1px solid #00e5ff; border-left: 5px solid #ff2a6d; box-shadow: 0 0 18px rgb(0 229 255 / .22); }
+  [data-look=cyberpunk] .clear-store { font-size: 13px; }
+  [data-look=cyberpunk] .store-name { font-size: 18px; color: #00e5ff; text-transform: uppercase; }
+  [data-look=cyberpunk] .store-name::placeholder { text-transform: none; }
+  [data-look=cyberpunk] :is(.add button, .primary) { clip-path: polygon(0 0, 100% 0, 100% 65%, calc(100% - 13px) 100%, 0 100%); text-transform: uppercase; font-weight: 800; }
+  [data-look=cyberpunk] :is(li input[type=checkbox], .box i) { border-radius: 0; }
+  [data-look=cyberpunk] #clear { border-color: #ff2a6d; color: #ff7ba3; }
+
+  /* Dreamwave */
+  [data-look=dreamwave] { color-scheme: dark; --bg: #1c0f45; --card: #251558; --ink: #fdeeff; --muted: #c3a9e6; --line: #56388f; --accent: #ff7ad9; --on-accent: #2a0b4a; }
+  [data-look=dreamwave] body { font-family: Futura, "Century Gothic", "Avenir Next", Avenir, "Trebuchet MS", sans-serif; }
+  [data-look=dreamwave] h1 { font-style: italic; background: linear-gradient(#aef3ff 20%, #ff9fe5 80%); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: 6px; }
+  [data-look=dreamwave] .store { border-color: #8f63d8; border-radius: 22px; box-shadow: 0 10px 40px rgb(255 122 217 / .25); }
+  [data-look=dreamwave] .store-name { color: #9ff0ff; }
+  [data-look=dreamwave] :is(.add button, .primary) { background: linear-gradient(90deg, #ff7ad9, #ffa88f); border: 0; }
+  [data-look=dreamwave] :is(button, .add input) { border-radius: 99px; }
+  [data-look=dreamwave] #add-store { border: 1px solid #8f63d8; }
+
+  /* 1990s computer */
+  [data-look=nineties] { color-scheme: light; --bg: #fff; --card: #c0c0c0; --ink: #000; --muted: #404040; --line: #9a9a9a; --accent: #000080; --on-accent: #fff;
+    --up: inset 1px 1px #fff, inset -1px -1px #000, inset 2px 2px #dfdfdf, inset -2px -2px #808080; --down: inset 1px 1px #808080, inset -1px -1px #fff, inset 2px 2px #000, inset -2px -2px #dfdfdf; }
+  [data-look=nineties] body { background: #008080; font-family: "MS Sans Serif", Tahoma, Geneva, Verdana, "DejaVu Sans", sans-serif; font-size: 15px; }
+  [data-look=nineties] h1 { color: #fff; font-size: 22px; letter-spacing: 0; }
+  [data-look=nineties] :is(button, .store, .add input, select, .edit > input, #toast) { border-radius: 0; }
+  [data-look=nineties] :is(button:not(li .icon), .store, #toast) { border: 0; background: #c0c0c0; color: #000; box-shadow: var(--up); }
+  [data-look=nineties] button:not(li .icon):active { box-shadow: var(--down); }
+  [data-look=nineties] :is(.add input, select, .edit > input) { border: 0; font-size: 16px; background: #fff; box-shadow: var(--down); }
+  [data-look=nineties] .store { padding: 4px 4px 10px; }
+  [data-look=nineties] .store > :not(.store-head) { margin-left: 10px; margin-right: 10px; }
+  [data-look=nineties] .store-head { background: linear-gradient(90deg, #000080, #1084d0); padding: 3px; gap: 4px; }
+  [data-look=nineties] .store-name { color: #fff; font-size: 16px; min-height: 36px; padding-left: 8px; }
+  [data-look=nineties] .store-name::placeholder { color: #dfe8ff; }
+  [data-look=nineties] .store-head button { min-height: 36px; color: #000; }
+  [data-look=nineties] .store-head .icon { width: 36px; font-weight: 700; }
+  [data-look=nineties] li input[type=checkbox], [data-look=nineties] li input[type=checkbox]:checked { --on-accent: #000; border: 0; border-radius: 0; background: #fff; box-shadow: var(--down); }
+  [data-look=nineties] li input[type=checkbox]::after { inset: 4px; }
+  [data-look=nineties] .box i { border-radius: 0; }
+  [data-look=nineties] li { border-bottom: 1px dotted #808080; }
+  [data-look=nineties] #add-store { font-weight: 700; }
+
+
+  /* ---------- check-off animations, one per look ---------- */
+  .box { z-index: 2; }
+  .box i:nth-of-type(n+4) { display: none; }
+  :where(html:not([data-look=simple])) .box i:nth-of-type(n) { display: block; border: 0; border-radius: 0; }
+
+  /* Olympics: one red disc opens behind the check and fades */
+  [data-look=olympics] .box i { z-index: -1; border-radius: 50%; background: #b04a3d; }
+  [data-look=olympics] .box i:nth-of-type(n+2) { display: none; }
+  [data-look=olympics] .just-checked input[type=checkbox] { animation: none; }
+  [data-look=olympics] .just-checked .box i { animation: disc .5s ease-out; }
+  @keyframes disc { from { opacity: .45; transform: none; } to { opacity: 0; transform: scale(2.1); } }
+
+  /* Cyberpunk: signal glitch */
+  [data-look=cyberpunk] .box i { display: none; }
+  [data-look=cyberpunk] .just-checked input[type=checkbox] { animation: flicker .5s steps(1); }
+  [data-look=cyberpunk] .just-checked span { animation: glitch .55s steps(1); }
+  @keyframes flicker { 0%, 30%, 60% { opacity: .15; box-shadow: none; } 15%, 45%, 75% { opacity: 1; box-shadow: 0 0 18px 4px #fcee0a; } 100% { opacity: 1; } }
+  @keyframes glitch {
+    0% { transform: translateX(-7px); text-shadow: 5px 0 #ff2a6d, -5px 0 #00e5ff; clip-path: inset(0 0 55% 0); }
+    18% { transform: translateX(8px) skewX(-18deg); text-shadow: -6px 0 #ff2a6d, 6px 0 #00e5ff; clip-path: inset(40% 0 0 0); }
+    36% { transform: translateX(-4px); text-shadow: 7px 0 #ff2a6d, -3px 0 #00e5ff; clip-path: inset(20% 0 30% 0); }
+    54% { transform: translateX(5px) skewX(12deg); text-shadow: -4px 0 #ff2a6d, 4px 0 #00e5ff; clip-path: none; }
+    76% { transform: translateX(-2px); text-shadow: 2px 0 #ff2a6d, -2px 0 #00e5ff; }
+    100% { transform: none; text-shadow: none; clip-path: none; }
+  }
+
+  /* Dreamwave: stars drift up out of a slow neon glow */
+  [data-look=dreamwave] .box i { inset: 1px; background: #ff9fe5; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
+  [data-look=dreamwave] .box i:nth-of-type(even) { background: #9ff0ff; }
+  [data-look=dreamwave] .just-checked .box i { animation: drift 1s ease-out calc(var(--n) * .04s) both; }
+  [data-look=dreamwave] .just-checked input[type=checkbox] { animation: neon 1.2s ease-out; }
+  @keyframes drift {
+    0% { opacity: 0; transform: scale(.2); }
+    25% { opacity: 1; }
+    100% { opacity: 0; transform: translate(calc((var(--n) - 2) * 26px), calc(-46px + var(--n) * 4px)) rotate(120deg) scale(1.1); }
+  }
+  @keyframes neon { 30% { box-shadow: 0 0 10px 3px #ff7ad9, 0 0 34px 12px rgb(159 240 255 / .6); } }
+
+  /* 1990s: a chunky progress bar fills one block at a time */
+  [data-look=nineties] .box i { inset: auto; left: calc(36px + var(--n) * 13px); bottom: -9px; width: 11px; height: 9px; background: #000080; }
+  [data-look=nineties] .just-checked .box i { animation: block 1s steps(1); --at: calc(var(--n) * .07s); animation-delay: var(--at); animation-duration: calc(1s - var(--at)); }
+  [data-look=nineties] .just-checked input[type=checkbox] { animation: none; }
+  [data-look=nineties] .just-checked bdi { transition: background-size .56s steps(8), color 0s .56s; }
+  @keyframes block { from { opacity: 1; } to { opacity: 0; } }
+
+</style>
+</head>
+<body>
+<main>
+  <nav class="looks" aria-label="Look">
+    <button type="button" aria-label="Previous look">‹</button>
+    <select aria-label="Look">
+      <option value="simple">Simple</option>
+      <option value="olympics">1980s Olympics</option>
+      <option value="cyberpunk">Cyberpunk</option>
+      <option value="dreamwave">Dreamwave</option>
+      <option value="nineties">1990s computer</option>
+    </select>
+    <button type="button" aria-label="Next look">›</button>
+  </nav>
+  <header>
+    <h1>Shopping List</h1>
+    <button id="clear" type="button">Clear all</button>
+  </header>
+  <div id="stores"></div>
+  <button id="add-store" type="button">+ Add another store</button>
+</main>
+<div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
+
+<script>
+const KEY = 'shopping-list-v1';
+const OLD_KEY = 'shopping-list-looks-test'; // the preview page's list, picked up if there is no other
+const $ = s => document.querySelector(s);
+const newStore = () => ({ name: '', items: [] });
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY));
+    if (Array.isArray(saved) && saved.length) return saved;
+  } catch {}
+  return [newStore()];
+}
+let stores = load();
+let editing = null; // { item, text, to } while an item is being edited
+const storeLabel = s => s.name.trim() || 'Store ' + (stores.indexOf(s) + 1);
+const GRIP = '<svg width="14" height="20" viewBox="0 0 14 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="4" r="1.6"/><circle cx="10" cy="4" r="1.6"/><circle cx="4" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="4" cy="16" r="1.6"/><circle cx="10" cy="16" r="1.6"/></svg>';
+const SHARE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"/></svg>';
+const PENCIL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>';
+
+// Past items and store names, newest first. They outlive clearing and stay in this browser.
+const past = { items: [], stores: [] };
+try { Object.assign(past, JSON.parse(localStorage.getItem(KEY + '-past'))); } catch {}
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+function savePast() {
+  try { localStorage.setItem(KEY + '-past', JSON.stringify(past)); } catch {}
+}
+function remember(kind, text) {
+  text = text.trim();
+  if (!text) return;
+  past[kind] = [text, ...past[kind].filter(t => !same(t, text))].slice(0, 300);
+  savePast();
+}
+// After a small fix such as "Egs" to "Eggs", drop the misspelling.
+function correct(kind, from, to) {
+  if (!same(from, to) && typos(from.toLowerCase(), to.toLowerCase()) <= 2) past[kind] = past[kind].filter(t => !same(t, from));
+  remember(kind, to);
+}
+function typos(a, b) { // edit distance
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1]));
+    row = next;
+  }
+  return row[b.length];
+}
+// Whatever is already on the list counts as known.
+stores.forEach(s => {
+  if (s.name.trim() && !past.stores.some(t => same(t, s.name.trim()))) past.stores.push(s.name.trim());
+  s.items.forEach(it => { if (!past.items.some(t => same(t, it.text))) past.items.push(it.text); });
+});
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(stores)); } catch {}
+  $('#clear').disabled = !stores.some(s => s.items.length);
+  $('#toast').hidden = true; // any new change retires the old Undo
+}
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+// Checked items sit below unchecked ones; otherwise the order is left alone.
+const sunk = items => [...items.filter(it => !it.done), ...items.filter(it => it.done)];
+
+// Slides newly checked items down. It waits until you pause, so rows don't move
+// under your finger while you check off several, and the check animation can finish.
+let sinkTimer;
+function sinkSoon() {
+  clearTimeout(sinkTimer);
+  sinkTimer = setTimeout(sinkNow, 1300);
+}
+function sinkNow() {
+  if (editing || document.body.classList.contains('is-dragging')) return; // the next render sorts
+  let moved = false;
+  document.querySelectorAll('.store ul').forEach((list, i) => {
+    const store = stores[i], rows = [...list.children], order = sunk(store.items);
+    if (order.every((it, k) => it === store.items[k])) return;
+    moved = true;
+    const wanted = order.map(it => rows[store.items.indexOf(it)]);
+    const tops = new Map(rows.map(row => [row, row.getBoundingClientRect().top]));
+    const focused = document.activeElement;
+    for (let k = wanted.length - 1; k >= 0; k--) {
+      if (list.children[k] !== wanted[k]) {
+        wanted[k].classList.remove('just-checked'); // moving a row would replay it
+        list.insertBefore(wanted[k], wanted[k + 1] || null);
+      }
+    }
+    if (list.contains(focused)) focused.focus({ preventScroll: true });
+    store.items = order;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    rows.forEach(row => {
+      const dy = tops.get(row) - row.getBoundingClientRect().top;
+      if (dy) row.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 380, easing: 'ease-in-out' });
+    });
+  });
+  if (moved) save();
+}
+
+function render() {
+  stores.forEach(s => { s.items = sunk(s.items); });
+  $('#stores').replaceChildren(...stores.map(renderStore));
+  save();
+}
+
+// Tappable suggestions under an input. find(typed) returns the texts to offer.
+function suggestions(input, find, pick) {
+  const box = el('div', { className: 'suggest', hidden: true });
+  const update = () => {
+    box.replaceChildren(...find(input.value.trim().toLowerCase()).map(text => el('button', {
+      type: 'button', textContent: text,
+      onpointerdown(e) { e.preventDefault(); }, // keep the keyboard open
+      onclick() { pick(text); }
+    })));
+    box.hidden = !box.children.length;
+  };
+  const leave = e => { if (e.relatedTarget !== input && !box.contains(e.relatedTarget)) box.hidden = true; };
+  input.addEventListener('input', update);
+  input.addEventListener('focus', update);
+  input.addEventListener('blur', leave);
+  box.addEventListener('focusout', leave);
+  return box;
+}
+// True when any word of the text starts with what was typed.
+const matches = (text, typed) => (' ' + text.toLowerCase()).includes(' ' + typed);
+
+// Sends a store's list as plain text: the share menu where there is one, otherwise the clipboard.
+async function shareList(store) {
+  const open = store.items.filter(it => !it.done);
+  const name = store.name.trim();
+  const text = (name ? name + ':\n' : '') + (open.length ? open : store.items).map(it => '- ' + it.text).join('\n');
+  if (navigator.canShare?.({ text })) {
+    try { await navigator.share({ text }); return; }
+    catch (e) { if (e.name === 'AbortError') return; } // they closed the menu
+  }
+  notify(await copy(text) ? 'List copied. Paste it in a message.' : "Couldn't copy the list here");
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const area = el('textarea', { value: text, readOnly: true });
+  area.style.cssText = 'position: fixed; top: 0; opacity: 0';
+  document.body.append(area);
+  area.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  area.remove();
+  return ok;
+}
+
+// Splits pasted text into items, dropping blank lines and list marks such as "- ", "2. " or "[ ] ".
+function listLines(text) {
+  return text.split(/\r\n|\r|\n/)
+    .map(line => line.trim().replace(/^(?:[-*•◦▪–—]\s+|\d+[.)]\s+)?(?:\[[ xX]?\]\s*|[☐☑✓✔]\s*)?/, '').trim())
+    .filter(Boolean);
+}
+
+function renderStore(store, i) {
+  const name = el('input', {
+    className: 'store-name', value: store.name, placeholder: 'Name this store',
+    ariaLabel: 'Store name', autocomplete: 'off', enterKeyHint: 'done',
+    oninput() { store.name = name.value; save(); },
+    onkeydown(e) { if (e.key === 'Enter') document.querySelectorAll('.add input')[i].focus(); }
+  });
+  const head = el('div', { className: 'store-head' }, name);
+  if (stores.length > 1) {
+    if (store.items.length) {
+      head.append(el('button', {
+        type: 'button', className: 'clear-store', textContent: 'Clear', ariaLabel: 'Clear ' + (store.name || 'this store'),
+        onclick: twoTaps(() => withUndo((store.name || 'Store') + ' cleared', () => { store.items = []; }))
+      }));
+    }
+    head.append(el('button', {
+      type: 'button', className: 'icon', textContent: '×', ariaLabel: 'Remove store ' + store.name,
+      onclick() { withUndo('Store removed', () => stores.splice(i, 1)); }
+    }));
+  }
+
+  const list = el('ul', {}, ...store.items.map(item => {
+    if (editing && editing.item === item) return renderEditor(store, item);
+    const box = el('input', {
+      type: 'checkbox', checked: item.done,
+      onchange() { item.done = box.checked; row.classList.toggle('done', item.done); row.classList.toggle('just-checked', item.done); save(); sinkSoon(); }
+    });
+    const row = el('li', { className: item.done ? 'done' : '', onpointerdown(e) { startDrag(e, row, store, item); } },
+      el('div', { className: 'grip', innerHTML: GRIP, title: 'Drag to move' }),
+      el('label', {}, el('div', { className: 'box' }, box, ...Array.from({ length: 8 }, (_, n) => { const i = el('i'); i.style.setProperty('--n', n); return i; })), el('span', {}, el('bdi', { textContent: item.text }))),
+      el('button', {
+        type: 'button', className: 'icon', innerHTML: PENCIL, ariaLabel: 'Edit ' + item.text,
+        onclick() {
+          editing = { item, text: item.text, to: store };
+          render();
+          $('.edit input').focus();
+        }
+      }),
+      el('button', {
+        type: 'button', className: 'icon', textContent: '×', ariaLabel: 'Delete ' + item.text,
+        onclick() { withUndo('Item deleted', () => store.items.splice(store.items.indexOf(item), 1)); }
+      }));
+    return row;
+  }));
+
+  // Plain key and click handlers, not a <form>: some preview windows block form submits.
+  function addItem(text) {
+    text = text.trim();
+    if (text) { store.items.unshift({ text, done: false }); remember('items', text); render(); }
+    document.querySelectorAll('.add input')[i].focus(); // ready for the next item
+  }
+  const input = el('input', {
+    placeholder: 'Add an item', ariaLabel: 'Add an item', autocomplete: 'off', enterKeyHint: 'send',
+    onkeydown(e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addItem(input.value); } },
+    onpaste(e) {
+      const lines = listLines(e.clipboardData.getData('text/plain'));
+      if (lines.length < 2) return; // one line pastes as usual
+      // A shared list starts with "Store name:". That names an unnamed store and isn't an item.
+      const heading = lines[0].endsWith(':') ? lines.shift().slice(0, -1).trim() : '';
+      e.preventDefault();
+      const typed = input.value;
+      withUndo(`Added ${lines.length} item${lines.length > 1 ? 's' : ''}`, () => {
+        store.items.unshift(...lines.map(text => ({ text, done: false })));
+        if (!store.name.trim()) store.name = heading;
+      });
+      [...lines].reverse().forEach(text => remember('items', text));
+      if (heading) remember('stores', heading);
+      const fresh = document.querySelectorAll('.add input')[i];
+      fresh.value = typed;
+      fresh.focus();
+    }
+  });
+  const form = el('div', { className: 'add' }, input,
+    el('button', { type: 'button', textContent: 'Add', onclick() { addItem(input.value); } }));
+
+  const itemIdeas = suggestions(input,
+    typed => typed ? past.items.filter(t => matches(t, typed) && !store.items.some(it => !it.done && same(it.text, t))).slice(0, 4) : [],
+    addItem);
+  const nameIdeas = suggestions(name,
+    typed => past.stores.filter(t => matches(t, typed) && !stores.some(s => same(s.name.trim(), t))).slice(0, 5),
+    text => {
+      store.name = text;
+      remember('stores', text);
+      render();
+      document.querySelectorAll('.add input')[i].focus();
+    });
+  let nameBefore = store.name.trim();
+  name.addEventListener('change', () => {
+    const now = store.name.trim();
+    if (now) correct('stores', nameBefore, now);
+    nameBefore = now;
+  });
+  const share = store.items.length ? [el('button', {
+    type: 'button', className: 'share', innerHTML: SHARE + 'Share list', ariaLabel: 'Share ' + (store.name || 'this list'),
+    onclick() { shareList(store); }
+  })] : [];
+
+  return el('section', { className: 'store' }, head, nameIdeas, form, itemIdeas, list, ...share);
+}
+
+// The row being edited: fix the text, or pick another store to move it there.
+function renderEditor(store, item) {
+  const close = () => { editing = null; render(); };
+  const saveEdit = () => {
+    const text = editing.text.trim();
+    if (!text) return input.focus();
+    const to = stores.includes(editing.to) ? editing.to : store;
+    editing = null;
+    correct('items', item.text, text);
+    if (to === store) { item.text = text; render(); return; }
+    withUndo('Moved to ' + storeLabel(to), () => {
+      item.text = text;
+      store.items.splice(store.items.indexOf(item), 1);
+      to.items.unshift(item);
+    });
+  };
+  const onkeydown = e => {
+    if (e.key === 'Escape') close();
+    if (e.key === 'Enter' && e.target === input && !e.isComposing) { e.preventDefault(); saveEdit(); }
+  };
+  const input = el('input', {
+    value: editing.text, ariaLabel: 'Item text', autocomplete: 'off', enterKeyHint: 'done',
+    oninput() { editing.text = input.value; }
+  });
+  const row = el('li', { className: 'edit', onkeydown }, input);
+  if (stores.length > 1) {
+    const select = el('select', { onchange() { editing.to = stores[select.value]; } },
+      ...stores.map((s, n) => el('option', { value: n, textContent: storeLabel(s), selected: s === editing.to })));
+    row.append(el('label', {}, 'Store', select));
+  }
+  row.append(el('div', { className: 'edit-actions' },
+    el('button', { type: 'button', textContent: 'Cancel', onclick: close }),
+    el('button', { type: 'button', className: 'primary', textContent: 'Save', onclick: saveEdit })));
+  return row;
+}
+
+// Drag an item to another store or a new spot. With a mouse, grab anywhere on the
+// row; on a touch screen, use the grip so that swiping still scrolls the page.
+function startDrag(down, row, from, item) {
+  if (down.button || down.target.closest('button, input')) return;
+  if (down.pointerType !== 'mouse' && !down.target.closest('.grip')) return;
+  const box = row.getBoundingClientRect();
+  const line = el('li', { className: 'drop-line' });
+  let ghost, target, index, x = down.clientX, y = down.clientY;
+
+  const place = () => {
+    ghost.style.transform = `translate(${x - down.clientX}px, ${y - down.clientY}px)`;
+    const gap = c => { const b = c.getBoundingClientRect(); return Math.max(b.top - y, y - b.bottom, 0); };
+    const cards = [...document.querySelectorAll('.store')];
+    const card = cards.reduce((a, b) => gap(b) < gap(a) ? b : a);
+    cards.forEach(c => c.classList.toggle('drop-target', c === card));
+    target = stores[cards.indexOf(card)];
+    const rows = [...card.querySelectorAll('li:not(.drop-line)')];
+    index = rows.findIndex(r => { const b = r.getBoundingClientRect(); return y < b.top + b.height / 2; });
+    if (index < 0) index = rows.length;
+    card.querySelector('ul').insertBefore(line, rows[index] || null);
+  };
+  const tick = () => {
+    if (!ghost) return;
+    const edge = 60; // scroll the page when dragging near the top or bottom
+    if (y < edge) scrollBy(0, -8); else if (y > innerHeight - edge) scrollBy(0, 8);
+    place();
+    requestAnimationFrame(tick);
+  };
+  const move = e => {
+    if (e.pointerId !== down.pointerId) return;
+    x = e.clientX; y = e.clientY;
+    if (ghost || Math.hypot(x - down.clientX, y - down.clientY) < 6) return;
+    ghost = row.cloneNode(true);
+    ghost.classList.add('ghost');
+    Object.assign(ghost.style, { left: box.left + 'px', top: box.top + 'px', width: box.width + 'px' });
+    $('#stores').append(ghost);
+    row.classList.add('dragging');
+    document.body.classList.add('is-dragging');
+    tick();
+  };
+  const finish = drop => {
+    ['pointermove', 'pointerup', 'pointercancel', 'keydown'].forEach((t, n) => removeEventListener(t, [move, up, cancel, key][n]));
+    if (!ghost) return;
+    if (drop) place();
+    ghost = null;
+    document.body.classList.remove('is-dragging');
+    // The mouse release also fires a click, which would tick the box.
+    const eat = e => { e.preventDefault(); e.stopPropagation(); };
+    addEventListener('click', eat, { capture: true, once: true });
+    setTimeout(() => removeEventListener('click', eat, true), 0);
+    const at = from.items.indexOf(item);
+    if (!drop || at < 0) return render();
+    const apply = () => {
+      from.items.splice(at, 1);
+      target.items.splice(target === from && at < index ? index - 1 : index, 0, item);
+    };
+    if (target === from) { apply(); render(); }
+    else withUndo('Moved to ' + storeLabel(target), apply);
+  };
+  const up = e => { if (e.pointerId === down.pointerId) { x = e.clientX; y = e.clientY; finish(true); } };
+  const cancel = e => { if (e.pointerId === down.pointerId) finish(false); };
+  const key = e => { if (e.key === 'Escape') finish(false); };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', cancel);
+  addEventListener('keydown', key);
+}
+
+// Clearing takes two taps: the first turns the button into "Tap again to clear" for 3 seconds.
+// A second tap within 0.35 s is ignored, so a stray double tap clears nothing.
+function twoTaps(action) {
+  let armedAt = 0, timer;
+  return e => {
+    const button = e.currentTarget;
+    const reset = () => {
+      clearTimeout(timer);
+      armedAt = 0;
+      button.textContent = button.dataset.label;
+      button.style.minWidth = '';
+      button.classList.remove('armed');
+    };
+    if (!armedAt) {
+      armedAt = Date.now();
+      button.dataset.label = button.textContent;
+      button.style.minWidth = button.offsetWidth + 'px'; // keep the layout still
+      button.textContent = 'Tap again\nto clear'; // two short lines, so the store name keeps its room
+      button.classList.add('armed');
+      timer = setTimeout(reset, 3000);
+    } else if (Date.now() - armedAt > 350) {
+      reset();
+      action();
+    }
+  };
+}
+
+let toastTimer;
+function withUndo(message, change) {
+  const before = JSON.stringify(stores);
+  change();
+  render();
+  notify(message, () => { stores = JSON.parse(before); render(); $('#toast').hidden = true; });
+}
+function notify(message, undo) {
+  $('#toast span').textContent = message;
+  $('#toast button').onclick = undo;
+  $('#toast button').hidden = !undo;
+  $('#toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 6000);
+}
+
+// Clears every item but keeps the store names for next time.
+$('#clear').onclick = twoTaps(() => withUndo('List cleared', () => stores.forEach(s => { s.items = []; })));
+
+$('#add-store').onclick = () => {
+  stores.push(newStore());
+  render();
+  [...document.querySelectorAll('.store-name')].pop().focus();
+};
+
+const picker = $('.looks select');
+function setLook(n) {
+  picker.selectedIndex = (n + picker.length) % picker.length;
+  document.documentElement.dataset.look = picker.value;
+  try { localStorage.setItem(KEY + '-look', picker.value); } catch {}
+}
+picker.onchange = () => setLook(picker.selectedIndex);
+$('.looks button:first-child').onclick = () => setLook(picker.selectedIndex - 1);
+$('.looks button:last-child').onclick = () => setLook(picker.selectedIndex + 1);
+let savedLook = '';
+try { savedLook = localStorage.getItem(KEY + '-look') ?? localStorage.getItem(OLD_KEY + '-look'); } catch {}
+setLook(Math.max(0, [...picker.options].findIndex(o => o.value === savedLook)));
+
+render();
+</script>
+</body>
+</html>
